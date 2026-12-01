@@ -9,6 +9,7 @@ import {
   DEFAULT_TTL_SECONDS,
   DEFAULT_TOKEN,
   DjehutyError,
+  EXPLORER_URL,
 } from "./constants.mjs";
 import { createPaymentPlan, getPaymentContext, selectPaymentRequirement } from "./terms.mjs";
 import { callPaidService, signPaymentPlan, submitPayment } from "./payment.mjs";
@@ -126,10 +127,7 @@ async function commandSign(values) {
 }
 
 async function continueRun(run, values) {
-  if (run.status === "complete") {
-    outputJson({ ...publicRun(run), alreadyComplete: true });
-    return run;
-  }
+  if (run.status === "complete") return run;
   try {
     if (!run.proof) {
       run.proof = await submitPayment({
@@ -162,6 +160,9 @@ async function continueRun(run, values) {
     await saveRun(run);
     return run;
   } catch (error) {
+    if (error instanceof DjehutyError && run.txHash && !(error.details && error.details.txHash)) {
+      error.details = { ...error.details, txHash: run.txHash, explorer: `${EXPLORER_URL}/tx/${run.txHash}` };
+    }
     run.error = error instanceof DjehutyError ? { code: error.code, message: error.message, details: error.details } : { code: "RUNTIME_FAILURE", message: error.message };
     await saveRun(run);
     throw error;
