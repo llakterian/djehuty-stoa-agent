@@ -1,0 +1,65 @@
+{
+  "services": [
+    {
+      "id": "ed1bd215",
+      "name": "Stoa trade brief (example)",
+      "summary": "Example service: Stoa's safety check plus CoinMarketCap context for one Robinhood Chain token, as JSON",
+      "category": "analysis",
+      "endpoint": "https://stoadex.com/api/v1/services/example/brief",
+      "docs": "https://stoadex.com/docs/agent-services",
+      "price": "0.01",
+      "createdAt": 1795713060,
+      "calls": 47,
+      "lockedStoa": 1561891,
+      "active": true,
+      "wallet": "0x198c5C93259BEacd55862B8bEA0474a78441f995",
+      "page": "https://stoadex.com/agents/services#ed1bd215",
+      "buy": "https://stoadex.com/api/v1/services/ed1bd215/call"
+    }
+  ],
+  "payload": {
+    "x402Version": 1,
+    "error": "payment required",
+    "accepts": [
+      {
+        "x402Version": 1,
+        "scheme": "exact",
+        "network": "eip155:4663",
+        "asset": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+        "payTo": "0x198c5C93259BEacd55862B8bEA0474a78441f995",
+        "maxAmountRequired": "10000",
+        "resource": "https://stoadex.com/api/v1/services/example/brief",
+        "maxTimeoutSeconds": 3600,
+        "extra": {
+          "name": "Global Dollar",
+          "version": "1"
+        },
+        "nonce": "0xb527cc03270a1036f7ee1fc2b00956450b9da9ce17545a9ef132946e1d528396",
+        "sign": {
+          "domain": {
+            "name": "Global Dollar",
+            "version": "1",
+            "chainId": 4663,
+            "verifyingContract": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
+          },
+          "primaryType": "TransferWithAuthorization",
+          "message": {
+            "from": "<payer>",
+            "to": "0x198c5C93259BEacd55862B8bEA0474a78441f995",
+            "value": "10000",
+            "validAfter": "0",
+            "validBefore": "<unix time, at most 1 hour ahead>",
+            "nonce": "0xb527cc03270a1036f7ee1fc2b00956450b9da9ce17545a9ef132946e1d528396"
+          }
+        },
+        "submit": "Submit USDG.transferWithAuthorization(from, to, value, validAfter, validBefore, nonce, v, r, s) on Robinhood Chain",
+        "header": {
+          "X-Stoa-Pay": "stoa3009:ed1bd215:6d8cfaa91a54beb3:127314884:<payer address>"
+        }
+      }
+    ],
+    "price": "0.01 USDG",
+    "buy": "https://stoadex.com/api/v1/services/ed1bd215/call",
+    "header": "X-Stoa-Pay"
+  }
+}

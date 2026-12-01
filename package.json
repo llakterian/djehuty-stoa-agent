@@ -1,0 +1,30 @@
+{
+  "name": "djehuty-stoa-agent",
+  "version": "0.1.0",
+  "description": "A careful gasless USDG buyer for Stoa agent services on Robinhood Chain",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "inspect": "node src/cli.mjs inspect",
+    "sign": "node src/cli.mjs sign",
+    "buy": "node src/cli.mjs buy",
+    "resume": "node src/cli.mjs resume",
+    "show": "node src/cli.mjs show",
+    "test": "node --test",
+    "check": "node --check src/cli.mjs && node --check src/terms.mjs && node --check src/payment.mjs && node --check src/runs.mjs && node --test && node scripts/check-secrets.mjs"
+  },
+  "keywords": [
+    "stoa",
+    "robinhood-chain",
+    "usdg",
+    "eip-3009",
+    "x402"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "viem": "^2.58.8"
+  }
+}
