@@ -7,6 +7,28 @@ function replacer(_key, value) {
   return typeof value === "bigint" ? value.toString() : value;
 }
 
+function requiredString(value, label) {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new DjehutyError("RUN_INVALID", `Run file field ${label} must be a nonempty string`);
+  }
+  return value;
+}
+
+function requiredDecimalString(value, label) {
+  const text = requiredString(value, label);
+  if (!/^\d+$/.test(text)) {
+    throw new DjehutyError("RUN_INVALID", `Run file field ${label} must be a base 10 unsigned integer string`);
+  }
+  return BigInt(text);
+}
+
+function requiredObject(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new DjehutyError("RUN_INVALID", `Run file field ${label} must be an object`);
+  }
+  return value;
+}
+
 export function createRun(plan, signature, directory = "runs") {
   const timestamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
   return {
@@ -42,18 +64,24 @@ export async function loadRun(filePath) {
   } catch (cause) {
     throw new DjehutyError("RUN_NOT_READABLE", `Could not read run file ${filePath}`, { cause });
   }
+  requiredObject(record, "root");
   if (record.version !== 1 || record.plan?.version !== 1 || !record.signature) {
     throw new DjehutyError("RUN_INVALID", "Run file has an unsupported or incomplete format");
   }
-  record.plan.amountRaw = BigInt(record.plan.amountRaw);
-  record.plan.paymentBlock = BigInt(record.plan.paymentBlock);
-  record.plan.typedData.message.value = BigInt(record.plan.typedData.message.value);
-  record.plan.typedData.message.validAfter = BigInt(record.plan.typedData.message.validAfter);
-  record.plan.typedData.message.validBefore = BigInt(record.plan.typedData.message.validBefore);
+  requiredObject(record.plan, "plan");
+  requiredString(record.signature, "signature");
+  record.plan.amountRaw = requiredDecimalString(record.plan.amountRaw, "amountRaw");
+  record.plan.paymentBlock = requiredDecimalString(record.plan.paymentBlock, "paymentBlock");
+  requiredObject(record.plan.typedData, "typedData");
+  const message = requiredObject(record.plan.typedData.message, "typedData.message");
+  message.value = requiredDecimalString(message.value, "typedData.message.value");
+  message.validAfter = requiredDecimalString(message.validAfter, "typedData.message.validAfter");
+  message.validBefore = requiredDecimalString(message.validBefore, "typedData.message.validBefore");
   if (record.proof) {
-    record.proof.blockNumber = BigInt(record.proof.blockNumber);
-    record.proof.gasUsed = BigInt(record.proof.gasUsed);
-    record.proof.amountRaw = BigInt(record.proof.amountRaw);
+    requiredObject(record.proof, "proof");
+    record.proof.blockNumber = requiredDecimalString(record.proof.blockNumber, "proof.blockNumber");
+    record.proof.gasUsed = requiredDecimalString(record.proof.gasUsed, "proof.gasUsed");
+    record.proof.amountRaw = requiredDecimalString(record.proof.amountRaw, "proof.amountRaw");
   }
   record.filePath = resolve(filePath);
   return record;

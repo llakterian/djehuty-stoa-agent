@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { DjehutyError } from "../../src/constants.mjs";
-import { getPaymentContext } from "../../src/terms.mjs";
+import { DjehutyError } from "../src/constants.mjs";
+import { getPaymentContext } from "../src/terms.mjs";
 
 let cached;
 

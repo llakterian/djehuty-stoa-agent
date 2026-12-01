@@ -42,9 +42,22 @@ export async function signPaymentPlan(plan, payerPrivateKey) {
 }
 
 export function signatureParts(signature) {
-  const parsed = parseSignature(signature);
-  const v = Number(parsed.v ?? parsed.yParity + 27n);
-  if (v !== 27 && v !== 28) throw new DjehutyError("SIGNATURE_INVALID", "Signature v value is invalid");
+  let parsed;
+  try {
+    parsed = parseSignature(signature);
+  } catch (cause) {
+    throw new DjehutyError("SIGNATURE_INVALID", "Signature could not be parsed", { cause });
+  }
+  const yParity =
+    typeof parsed.yParity === "number"
+      ? parsed.yParity
+      : parsed.v !== undefined
+        ? Number(BigInt(parsed.v) - 27n)
+        : null;
+  if (yParity !== 0 && yParity !== 1) {
+    throw new DjehutyError("SIGNATURE_INVALID", "Signature recovery parity is invalid");
+  }
+  const v = yParity + 27;
   return { v, r: parsed.r, s: parsed.s };
 }
 
@@ -75,17 +88,25 @@ function clients(relayerPrivateKey, rpcUrl) {
 }
 
 export function validateReceipt(receipt, plan) {
+  const txHash = String(receipt.transactionHash ?? "").toLowerCase();
   if (receipt.status !== "success") {
     throw new DjehutyError("TRANSACTION_REVERTED", "USDG payment transaction reverted", {
-      details: { txHash: receipt.transactionHash },
+      details: { txHash },
+    });
+  }
+  if (receipt.chainId !== undefined && Number(receipt.chainId) !== CHAIN_ID) {
+    throw new DjehutyError("WRONG_CHAIN", `Receipt has chain ${receipt.chainId}, expected ${CHAIN_ID}`, {
+      details: { txHash },
     });
   }
   if (!receipt.to || !sameAddress(receipt.to, USDG_ADDRESS)) {
     throw new DjehutyError("RECEIPT_MISMATCH", "Transaction was not sent to the USDG contract", {
-      details: { txHash: receipt.transactionHash },
+      details: { txHash },
     });
   }
-  const events = parseEventLogs({ abi: USDG_ABI, logs: receipt.logs });
+  const events = parseEventLogs({ abi: USDG_ABI, logs: receipt.logs }).filter((event) =>
+    sameAddress(event.address, USDG_ADDRESS),
+  );
   const message = plan.typedData.message;
   const authorization = events.find(
     (event) =>
@@ -98,17 +119,25 @@ export function validateReceipt(receipt, plan) {
       event.eventName === "Transfer" &&
       sameAddress(event.args.from, message.from) &&
       sameAddress(event.args.to, message.to) &&
-      event.args.value >= message.value,
+      event.args.value === message.value,
   );
   if (!authorization || !transfer) {
     throw new DjehutyError(
       "PAYMENT_PROOF_MISSING",
-      "Receipt lacks the expected AuthorizationUsed and Transfer events",
-      { details: { txHash: receipt.transactionHash } },
+      "Receipt lacks the expected USDG AuthorizationUsed and exact Transfer events",
+      { details: { txHash },
+      },
+    );
+  }
+  if (BigInt(receipt.blockNumber) < plan.paymentBlock) {
+    throw new DjehutyError(
+      "PAYMENT_BLOCK_TOO_LOW",
+      `Payment landed in block ${receipt.blockNumber}, before the requested payment block ${plan.paymentBlock}`,
+      { details: { txHash } },
     );
   }
   return {
-    txHash: receipt.transactionHash,
+    txHash,
     blockNumber: receipt.blockNumber,
     blockHash: receipt.blockHash,
     gasUsed: receipt.gasUsed,
@@ -117,12 +146,12 @@ export function validateReceipt(receipt, plan) {
     amountRaw: message.value,
     authorizationUsed: true,
     transferVerified: true,
-    explorer: `${EXPLORER_URL}/tx/${receipt.transactionHash}`,
+    explorer: `${EXPLORER_URL}/tx/${txHash}`,
   };
 }
 
 export async function submitPayment(options) {
-  const { plan, signature, existingTxHash, onTransaction } = options;
+  const { plan, signature, existingTxHash, onTransaction, onTransactionDropped } = options;
   const { relayer, publicClient, walletClient } = clients(options.relayerPrivateKey, options.rpcUrl);
   let chainId;
   try {
@@ -134,7 +163,27 @@ export async function submitPayment(options) {
     throw new DjehutyError("WRONG_CHAIN", `RPC returned chain ${chainId}, expected ${CHAIN_ID}`);
   }
 
-  let txHash = existingTxHash;
+  let txHash = existingTxHash ? String(existingTxHash).toLowerCase() : null;
+  if (txHash) {
+    let transaction = null;
+    try {
+      transaction = await publicClient.getTransaction({ hash: txHash });
+    } catch {
+      transaction = null;
+    }
+    if (!transaction) {
+      try {
+        await onTransactionDropped?.(txHash);
+      } catch (cause) {
+        throw new DjehutyError(
+          "RUN_SAVE_FAILED",
+          `Transaction ${txHash} is absent from the chain, but the local run record could not be reset`,
+          { cause, details: { txHash } },
+        );
+      }
+      txHash = null;
+    }
+  }
   if (!txHash) {
     const message = plan.typedData.message;
     const [balance, authorizationUsed, relayerBalance] = await Promise.all([

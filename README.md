@@ -69,6 +69,12 @@ Buy one real service call:
 npm run buy -- --send
 ```
 
+By default, `buy` first looks for an incomplete run file for the same payer, service, and endpoint URL. If it finds one, it recovers that run instead of signing a fresh payment. Add `--force-new` only when you really want to buy another call:
+
+```bash
+npm run buy -- --send --force-new
+```
+
 Resume after a partial run, a timeout, or a service error:
 
 ```bash
@@ -107,16 +113,18 @@ npm run check
 - Seller check: `payTo` must match the service listing wallet, and `maxAmountRequired` must equal the listed price.
 - Chain and asset check: the payment must be USDG on `eip155:4663`, and the EIP-712 domain must be the published USDG domain.
 - Authorization check: the agent recovers the signer address and compares it with the payer.
-- Balance check: the payer must have the USDG amount, and the nonce must be unused.
+- Balance check: before a fresh broadcast, the payer must have the USDG amount and the nonce must be unused.
 - Simulation check: the relayer simulates the transaction before broadcast.
-- Receipt check: the script requires both `AuthorizationUsed` and a matching `Transfer` event before it treats the payment as complete.
+- Receipt check: the receipt must come from chain `4663`, be sent to the USDG contract, land at or after the payment request block, and carry both `AuthorizationUsed` and an exact-value `Transfer` emitted by USDG.
 - Retry safety: the run file records the transaction hash. If a broadcast succeeds but the service call fails, `npm run resume --send` waits for the same proof and retries the service, instead of signing a new payment.
+- Dropped transaction safety: on resume, a saved tx hash that is absent from the chain is cleared, the run returns to the signed state, and the authorization nonce guard still prevents a double spend of the same nonce.
+- Cross invocation guard: `buy` recovers an incomplete run for the same payer, service, and endpoint before it creates a new 402 payment. Use `--force-new` for a deliberate fresh call.
 
-`runs/` holds sensitive authorization signatures, so it is git ignored. Keep those files private even though they do not contain private keys.
+`runs/` holds signed authorization signatures, so it is git ignored. Keep those files private even though they do not contain private keys.
 
 ## Output and evidence
 
-The terminal output includes the service id, payment amount, payer address, tx hash when sent, receipt proof, and the service result. If a step fails, the agent prints an error code and details. A published failure after broadcast includes the tx hash, which the bounty accepts for a valid report. For example, the agent prints the `SERVICE_CALL_FAILED` code with the payment proof and the service response.
+The terminal output includes the service id, payment amount, payer address, tx hash when sent, receipt proof, and the service result. If a step fails, the agent prints an error code and details. A failure after broadcast also prints the tx hash, so it can be reported. The required hand in is still a real successful 0.01 USDG payment, so treat a failure report as a fallback, not the goal.
 
 ## Repository layout
 
@@ -127,7 +135,7 @@ src/payment.mjs      signature recovery, broadcast, receipt proof, and paid serv
 src/runs.mjs        private resumable run records
 src/cli.mjs         inspect, sign, buy, resume, and show commands
 src/evidence.mjs     public evidence builder for the paid run
-test/               offline tests for terms, signatures, receipt proof, run records, and evidence
+test/               offline tests for terms, signatures, receipt proof, paid service retries, run records, and evidence
 scripts/             repository secret scan and public evidence exporter
 ```
 

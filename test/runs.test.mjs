@@ -1,13 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, chmod } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { createPaymentPlan } from "../src/terms.mjs";
 import { signPaymentPlan } from "../src/payment.mjs";
 import { createRun, loadRun, publicRun, saveRun } from "../src/runs.mjs";
-import { expectDjehutyError, makeContext } from "./fixtures/context.mjs";
+import { expectDjehutyError, makeContext } from "../fixtures/context.mjs";
 
 const payer = "0x1111111111111111111111111111111111111111";
 const nowSeconds = 1796117834;
@@ -35,7 +35,12 @@ describe("resumable run record", () => {
     assert.equal(loaded.status, "signed");
     assert.equal(loaded.plan.amountRaw, 10000n);
     assert.equal(loaded.plan.typedData.message.validBefore, BigInt(nowSeconds + 900));
-    assert.equal(publicRun(loaded).signature, undefined);
+    const publicRecord = publicRun(loaded);
+    assert.equal(publicRecord.signature, undefined);
+    assert.equal(publicRecord.service.id, "ed1bd215");
+    assert.equal(publicRecord.payer, account.address);
+    assert.equal(publicRecord.paymentId, loaded.plan.paymentId);
+    assert.equal(publicRecord.status, "signed");
   });
 
   it("rejects a run file without a signed authorization", async () => {
@@ -46,5 +51,33 @@ describe("resumable run record", () => {
     });
     await chmod(badPath, 0o644);
     await expectDjehutyError(loadRun(badPath), "RUN_INVALID");
+  });
+
+  it("rejects corrupt run fields with coded errors", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "djehuty-"));
+    const context = await makeContext();
+    const plan = createPaymentPlan({ ...context, payer, token, nowSeconds, ttlSeconds: 900 });
+    const signature = `0x${"11".repeat(32)}${"22".repeat(32)}1b`;
+    const run = createRun(plan, signature, directory);
+    await saveRun(run);
+    const original = JSON.parse(await readFile(run.filePath, "utf8"));
+    const mutations = [
+      (record) => {
+        record.plan.amountRaw = "abc";
+      },
+      (record) => {
+        delete record.plan.typedData.message;
+      },
+      (record) => {
+        record.proof = { blockNumber: "zzz", gasUsed: "1", amountRaw: "1" };
+      },
+    ];
+    for (const [index, mutate] of mutations.entries()) {
+      const record = structuredClone(original);
+      mutate(record);
+      const badPath = join(directory, `bad-${index}.json`);
+      await writeFile(badPath, JSON.stringify(record), { mode: 0o600 });
+      await expectDjehutyError(loadRun(badPath), "RUN_INVALID");
+    }
   });
 });

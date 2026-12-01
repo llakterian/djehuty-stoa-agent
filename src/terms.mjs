@@ -21,8 +21,8 @@ function checkedAddress(value, label) {
 }
 
 function checkedInteger(value, label) {
-  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
-    throw new DjehutyError("INVALID_TERMS", `${label} is missing`);
+  if (typeof value !== "string" || !/^\d+$/.test(value)) {
+    throw new DjehutyError("INVALID_TERMS", `${label} must be a base 10 unsigned integer string`);
   }
   try {
     const parsed = BigInt(value);
@@ -31,6 +31,24 @@ function checkedInteger(value, label) {
   } catch (cause) {
     throw new DjehutyError("INVALID_TERMS", `${label} is not an unsigned integer`, { cause });
   }
+}
+
+function checkedService(service) {
+  if (typeof service?.id !== "string" || !/^[a-z0-9]+$/i.test(service.id)) {
+    throw new DjehutyError("INVALID_SERVICE", "Service listing id is invalid");
+  }
+  if (typeof service.price !== "string" || !/^\d+(?:\.\d+)?$/.test(service.price)) {
+    throw new DjehutyError("INVALID_SERVICE", "Service listing price must be a decimal string");
+  }
+  try {
+    const amount = parseUnits(service.price, 6);
+    if (amount <= 0n) throw new Error("zero");
+  } catch (cause) {
+    throw new DjehutyError("INVALID_SERVICE", "Service listing price is not a positive decimal USDG amount", { cause });
+  }
+  checkedAddress(service.wallet, "Service wallet");
+  getServiceUrl(service);
+  return service;
 }
 
 export async function readResponseBody(response) {
@@ -70,11 +88,13 @@ export async function getService(serviceId, options = {}) {
   }
   const apiBase = options.apiBase ?? STOA_API_BASE;
   const data = await fetchJson(`${apiBase}/services`, options.fetchImpl ?? fetch);
-  const service = data.services?.find((item) => item.id === serviceId);
+  if (!Array.isArray(data.services)) {
+    throw new DjehutyError("INVALID_SERVICE", "Service listing response has no services array");
+  }
+  const service = data.services.find((item) => item.id === serviceId);
   if (!service) throw new DjehutyError("SERVICE_NOT_FOUND", `Service ${serviceId} is not listed`);
   if (!service.active) throw new DjehutyError("SERVICE_PAUSED", `Service ${serviceId} is not active`);
-  checkedAddress(service.wallet, "Service wallet");
-  parseUnits(service.price, 6);
+  checkedService(service);
   return service;
 }
 
@@ -128,6 +148,9 @@ export function selectPaymentRequirement({ service, serviceUrl, payload, maxUsdg
   }
 
   const expectedAmount = parseUnits(service.price, 6);
+  if (typeof maxUsdg !== "string" || !/^\d+(?:\.\d+)?$/.test(maxUsdg)) {
+    throw new DjehutyError("INVALID_CONFIG", "Maximum allowed amount must be a decimal USDG string");
+  }
   const maximumAmount = parseUnits(maxUsdg, 6);
   if (expectedAmount > maximumAmount) {
     throw new DjehutyError(
@@ -155,7 +178,15 @@ export function selectPaymentRequirement({ service, serviceUrl, payload, maxUsdg
   }
 
   if (requirement.resource) {
-    const resource = new URL(requirement.resource);
+    let resource;
+    try {
+      resource = new URL(requirement.resource);
+    } catch {
+      throw new DjehutyError("TERMS_MISMATCH", "Payment resource is not a valid URL");
+    }
+    if (resource.protocol !== "https:") {
+      throw new DjehutyError("TERMS_MISMATCH", "Payment resource must use HTTPS");
+    }
     const endpoint = new URL(serviceUrl);
     if (resource.origin !== endpoint.origin || resource.pathname !== endpoint.pathname) {
       throw new DjehutyError("TERMS_MISMATCH", "Payment resource does not match the service endpoint");
