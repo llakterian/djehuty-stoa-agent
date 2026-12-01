@@ -81,6 +81,14 @@ Show a saved run without retrying:
 npm run show -- --file runs/<run-file>.json
 ```
 
+Export public evidence without the signed authorization:
+
+```bash
+npm run evidence -- runs/<run-file>.json > evidence.json
+```
+
+Review `evidence.json` before publishing it. The service result is a response from a remote seller, so treat it as untrusted data.
+
 Run the tests:
 
 ```bash
@@ -118,8 +126,9 @@ src/terms.mjs       service lookup, 402 parsing, and strict payment plan buildin
 src/payment.mjs      signature recovery, broadcast, receipt proof, and paid service call
 src/runs.mjs        private resumable run records
 src/cli.mjs         inspect, sign, buy, resume, and show commands
-test/               offline tests for terms, signatures, receipt proof, and run records
-scripts/             repository secret scan
+src/evidence.mjs     public evidence builder for the paid run
+test/               offline tests for terms, signatures, receipt proof, run records, and evidence
+scripts/             repository secret scan and public evidence exporter
 ```
 
 ## Bounty hand in

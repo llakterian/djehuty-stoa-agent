@@ -13,8 +13,9 @@
     "buy": "node src/cli.mjs buy",
     "resume": "node src/cli.mjs resume",
     "show": "node src/cli.mjs show",
+    "evidence": "node scripts/public-evidence.mjs",
     "test": "node --test",
-    "check": "node --check src/cli.mjs && node --check src/terms.mjs && node --check src/payment.mjs && node --check src/runs.mjs && node --test && node scripts/check-secrets.mjs"
+    "check": "node --check src/cli.mjs && node --check src/terms.mjs && node --check src/payment.mjs && node --check src/runs.mjs && node --check src/evidence.mjs && node --check scripts/public-evidence.mjs && node --test && node scripts/check-secrets.mjs"
   },
   "keywords": [
     "stoa",
