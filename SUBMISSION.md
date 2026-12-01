@@ -6,7 +6,7 @@ Status: not submitted yet. The code is ready for a real 0.01 USDG payment, but n
 
 ## Required fields
 
-- Public repository: [replace with the public repository URL]
+- Public repository: https://github.com/llakterian/djehuty-stoa-agent
 - Robinhood Chain tx hash: [replace after a real 0.01 USDG payment]
 - Explorer link: [replace with https://robinhoodchain.blockscout.com/tx/<tx hash>]
 - Short note or screen recording: [replace with the note or screen recording URL]
